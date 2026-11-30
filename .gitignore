@@ -1,0 +1,56 @@
+# ============================================
+# EYEONCAM - Smart Surveillance System
+# ============================================
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environment
+venv/
+env/
+.venv/
+
+# === SENSITIVE CONFIG FILES - DO NOT PUSH ===
+config/supabase_config.py
+config/telegram_config.py
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Model files (too large for git)
+models/*.onnx
+models/*.pt
+models/*.pth
+models/*.engine
+models/*.bin
+!models/README.md
+
+# Vendored binaries (install via CLOUDFLARE.md / winget)
+tools/bin/
+tools/*.exe
+
+# Logs and temp
+*.log
+temp/
+tmp/
+captured_strangers/
+
+# Environment
+.env
+.env.local

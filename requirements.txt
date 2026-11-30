@@ -1,0 +1,17 @@
+flask==3.1.1
+flask-socketio==5.5.1
+flask-cors==5.0.1
+opencv-contrib-python==4.11.0.86
+numpy==2.2.5
+supabase==2.33.0
+python-telegram-bot==22.0
+requests==2.32.3
+Pillow==11.2.1
+eventlet==0.39.1
+onnxruntime==1.31.1
+ultralytics==8.3.148
+insightface==0.7.3
+
+# Streamlit admin panel (tools/admin_dashboard.py)
+streamlit==1.66.1
+pandas==3.1.0

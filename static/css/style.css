@@ -1,0 +1,605 @@
+/* ============================================
+   EYEONCAM - Clean Modern Surveillance Theme
+   Inspired by: Professional security dashboard
+   Colors: Slate/Navy, Teal accents, Light bg
+   ============================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+/* ── Reset & Base ─────────────────────────── */
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+:root {
+    --teal: #14b8b3;
+    --teal-light: #2dd4cf;
+    --teal-bg: rgba(14, 165, 160, 0.15);
+    --green: #34d399;
+    --green-light: rgba(34, 211, 153, 0.15);
+    --green-text: #6ee7b7;
+    --amber: #fbbf24;
+    --amber-light: rgba(251, 191, 36, 0.15);
+    --amber-text: #fcd34d;
+    --red: #f87171;
+    --red-light: rgba(248, 113, 113, 0.15);
+    --red-text: #fca5a5;
+
+    --bg: #0b0f1a;
+    --bg-white: #111827;
+    --bg-dark: #1e293b;
+    --bg-camera: #060a12;
+
+    --text-primary: #f1f5f9;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
+
+    --border: #1e293b;
+    --border-dark: #334155;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);
+    --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.4);
+    --radius: 10px;
+    --radius-sm: 6px;
+
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+body {
+    font-family: var(--font);
+    background-color: var(--bg);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+/* ── Header ───────────────────────────────── */
+.header {
+    background: var(--bg-white);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: var(--shadow);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+}
+
+.header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.header-brand h1 {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.3px;
+}
+
+.header-subtitle {
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 400;
+    margin-top: 1px;
+}
+
+.header-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.status-dot.online {
+    background: var(--green);
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+    animation: pulse-green 2s ease-in-out infinite;
+}
+
+.status-dot.offline {
+    background: var(--red);
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+}
+
+@keyframes pulse-green {
+    0%, 100% { box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2); }
+    50% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.1); }
+}
+
+.status-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+/* ── Main Layout ──────────────────────────── */
+.main-container {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 0;
+    height: calc(100vh - 69px);
+    max-width: 1600px;
+    margin: 0 auto;
+}
+
+/* ── Left: Camera Feed ────────────────────── */
+.camera-section {
+    padding: 20px 20px 20px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.camera-top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0 10px 0;
+}
+
+.camera-location {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.camera-datetime {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.camera-wrapper {
+    position: relative;
+    flex: 1;
+    background: var(--bg-camera);
+    border-radius: var(--radius);
+    border: 2.5px solid var(--teal);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--shadow-lg);
+}
+
+#camera-feed {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: var(--bg-camera);
+}
+
+/* ── Latency HUD (bottom-left of camera) ──── */
+.latency-hud {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+}
+
+.hud-item {
+    font-size: 11px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.7);
+    background: rgba(0, 0, 0, 0.5);
+    padding: 3px 8px;
+    border-radius: 4px;
+    backdrop-filter: blur(4px);
+    font-family: 'SF Mono', 'Fira Code', 'Courier New', monospace;
+}
+
+/* ── Right: Detection Panel ───────────────── */
+.detection-panel {
+    background: var(--bg-white);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+.panel-section {
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+.panel-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+}
+
+/* ── Visitor list ─────────────────────────── */
+.visitor-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.visitor-list::-webkit-scrollbar {
+    width: 4px;
+}
+
+.visitor-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.visitor-list::-webkit-scrollbar-thumb {
+    background: var(--border-dark);
+    border-radius: 4px;
+}
+
+.visitor-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    background: var(--bg);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    transition: all 0.2s ease;
+    animation: fadeSlideIn 0.3s ease-out;
+}
+
+.visitor-card:hover {
+    border-color: var(--border-dark);
+    box-shadow: var(--shadow);
+}
+
+@keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.visitor-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 18px;
+    color: var(--text-muted);
+}
+
+.visitor-card.known .visitor-avatar {
+    background: var(--teal-bg);
+    color: var(--teal);
+}
+
+.visitor-card.stranger .visitor-avatar {
+    background: var(--amber-light);
+    color: var(--amber);
+}
+
+.visitor-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.visitor-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.visitor-detail {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.visitor-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 20px;
+    flex-shrink: 0;
+    letter-spacing: 0.2px;
+}
+
+.badge-known {
+    background: var(--green-light);
+    color: var(--green-text);
+}
+
+.badge-unknown {
+    background: var(--amber-light);
+    color: var(--amber-text);
+}
+
+/* ── Notification section ─────────────────── */
+.notification-section {
+    flex-shrink: 0;
+}
+
+.notification-text {
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.6;
+}
+
+/* ── System info ──────────────────────────── */
+.system-section {
+    flex-shrink: 0;
+}
+
+.system-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.system-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 0;
+}
+
+.system-label {
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.system-value {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.system-value.online {
+    color: var(--green);
+}
+
+.system-value.offline {
+    color: var(--red);
+}
+
+/* ── Controls ─────────────────────────────── */
+.controls-bar {
+    padding: 16px 20px;
+    display: flex;
+    gap: 8px;
+    margin-top: auto;
+}
+
+.btn {
+    flex: 1;
+    padding: 10px 14px;
+    font-family: var(--font);
+    font-size: 13px;
+    font-weight: 600;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s ease;
+}
+
+.btn:active {
+    transform: scale(0.97);
+}
+
+.btn-primary {
+    background: var(--teal);
+    color: white;
+}
+
+.btn-primary:hover {
+    background: var(--teal-light);
+    box-shadow: 0 2px 8px rgba(14, 165, 160, 0.3);
+}
+
+.btn-secondary {
+    background: var(--bg);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-dark);
+}
+
+.btn-secondary:hover {
+    background: var(--border);
+}
+
+/* ── Register Modal ───────────────────────── */
+.modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-overlay.active {
+    display: flex;
+}
+
+.modal {
+    background: var(--bg-white);
+    border-radius: var(--radius);
+    padding: 28px;
+    max-width: 420px;
+    width: 90%;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+}
+
+.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
+
+.modal-header h3 {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.modal-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: none;
+    background: var(--bg);
+    color: var(--text-muted);
+    font-size: 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+}
+
+.modal-close:hover {
+    background: var(--border);
+    color: var(--text-primary);
+}
+
+.modal input[type="text"] {
+    width: 100%;
+    padding: 11px 14px;
+    font-family: var(--font);
+    font-size: 14px;
+    background: var(--bg);
+    border: 1.5px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    margin-bottom: 16px;
+    transition: all 0.15s;
+}
+
+.modal input[type="text"]:focus {
+    outline: none;
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px rgba(14, 165, 160, 0.25);
+}
+
+.modal input[type="text"]::placeholder {
+    color: var(--text-muted);
+}
+
+.modal-buttons {
+    display: flex;
+    gap: 8px;
+}
+
+#register-preview {
+    width: 100%;
+    height: 180px;
+    background: var(--bg-camera);
+    border-radius: var(--radius-sm);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+#register-preview img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.preview-placeholder {
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.modal-status {
+    font-size: 13px;
+    margin-top: 12px;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    display: none;
+}
+
+.modal-status.success {
+    display: block;
+    color: var(--green-text);
+    background: var(--green-light);
+}
+
+.modal-status.error {
+    display: block;
+    color: var(--red-text);
+    background: var(--red-light);
+}
+
+/* ── No visitors placeholder ──────────────── */
+.no-visitors {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 16px;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.no-visitors p {
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+/* ── Responsive ───────────────────────────── */
+@media (max-width: 900px) {
+    .main-container {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr auto;
+        height: auto;
+    }
+
+    .camera-section {
+        padding: 16px;
+        min-height: 50vh;
+    }
+
+    .detection-panel {
+        border-left: none;
+        border-top: 1px solid var(--border);
+    }
+
+    .header {
+        padding: 12px 16px;
+    }
+
+    .header-brand h1 {
+        font-size: 17px;
+    }
+
+    .header-subtitle {
+        display: none;
+    }
+}

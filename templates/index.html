@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EyeOnCam // Smart Surveillance</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👁️</text></svg>">
+</head>
+<body>
+
+    <!-- ═══ HEADER ═══════════════════════════ -->
+    <header class="header">
+        <div class="header-left">
+            <div class="header-brand">
+                <h1>EyeOnCam</h1>
+                <p class="header-subtitle">Face recognition visitor detection for smart surveillance</p>
+            </div>
+        </div>
+        <div class="header-status">
+            <span class="status-dot online" id="connection-dot"></span>
+            <span class="status-label" id="connection-label">Doorcam online</span>
+        </div>
+    </header>
+
+    <!-- ═══ MAIN CONTAINER ═══════════════════ -->
+    <div class="main-container">
+
+        <!-- ── LEFT: Camera Feed ──────────── -->
+        <div class="camera-section">
+            <div class="camera-top-bar">
+                <span class="camera-location">FRONT DOOR · LIVE</span>
+                <span class="camera-datetime" id="camera-timestamp">--</span>
+            </div>
+            <div class="camera-wrapper">
+                <img id="camera-feed" alt="Camera Feed">
+                <!-- Latency HUD overlay -->
+                <div class="latency-hud">
+                    <span class="hud-item" id="detect-latency-hud">DET 0ms</span>
+                    <span class="hud-item" id="recognize-latency-hud">REC 0ms</span>
+                    <span class="hud-item" id="fps-hud">0 FPS</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── RIGHT: Detection Panel ─────── -->
+        <div class="detection-panel">
+            <div class="panel-section">
+                <h2 class="panel-title">DETECTED NOW</h2>
+                <div class="visitor-list" id="visitor-list">
+                    <div class="no-visitors">
+                        <p>No visitors detected<br>Monitoring active...</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-section notification-section">
+                <h2 class="panel-title">NOTIFICATION</h2>
+                <p class="notification-text">Alerts are sent to your Telegram bot as soon as a face is detected.</p>
+            </div>
+
+            <!-- System Info -->
+            <div class="panel-section system-section">
+                <h2 class="panel-title">SYSTEM</h2>
+                <div class="system-grid">
+                    <div class="system-row">
+                        <span class="system-label">Camera</span>
+                        <span class="system-value" id="camera-status">Loading</span>
+                    </div>
+                    <div class="system-row">
+                        <span class="system-label">Detector</span>
+                        <span class="system-value" id="detector-type">--</span>
+                    </div>
+                    <div class="system-row">
+                        <span class="system-label">Recognizer</span>
+                        <span class="system-value" id="recognizer-type">--</span>
+                    </div>
+                    <div class="system-row">
+                        <span class="system-label">Database</span>
+                        <span class="system-value" id="db-status">--</span>
+                    </div>
+                    <div class="system-row">
+                        <span class="system-label">Telegram</span>
+                        <span class="system-value" id="telegram-status">--</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="controls-bar">
+                <button class="btn btn-primary" onclick="openRegisterModal()">+ Register Visitor</button>
+                <button class="btn btn-secondary" onclick="testTelegram()">Test Alert</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ REGISTER MODAL ═══════════════════ -->
+    <div class="modal-overlay" id="register-modal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>Register New Visitor</h3>
+                <button class="modal-close" onclick="closeRegisterModal()">✕</button>
+            </div>
+            <div id="register-preview">
+                <span class="preview-placeholder">Capturing face...</span>
+            </div>
+            <input type="text" id="visitor-name-input" placeholder="Enter visitor name..." maxlength="50">
+            <div class="modal-buttons">
+                <button class="btn btn-primary" onclick="registerVisitor()">Save</button>
+                <button class="btn btn-secondary" onclick="closeRegisterModal()">Cancel</button>
+            </div>
+            <div class="modal-status" id="modal-status"></div>
+        </div>
+    </div>
+
+    <!-- ═══ SCRIPTS ══════════════════════════ -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+    <script src="/static/js/app.js"></script>
+
+    <!-- Live Clock -->
+    <script>
+        setInterval(() => {
+            const el = document.getElementById('camera-timestamp');
+            if (el) {
+                const now = new Date();
+                el.textContent = now.toLocaleDateString('en-US', {
+                    year: 'numeric', month: 'short', day: 'numeric'
+                }) + ', ' + now.toLocaleTimeString();
+            }
+        }, 1000);
+    </script>
+</body>
+</html>

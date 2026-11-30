@@ -1,0 +1,104 @@
+erDiagram
+    AUTH_USERS {
+        uuid id PK
+        text phone
+    }
+
+    TELEGRAM_LINK_CODES {
+        text code_hash PK
+        uuid user_id FK
+        timestamptz created_at
+        timestamptz expires_at
+    }
+
+    TELEGRAM_USERS {
+        bigint telegram_id PK
+        uuid user_id FK
+        text username
+        timestamptz linked_at
+    }
+
+    CAMERAS {
+        uuid id PK
+        uuid owner_id FK
+        text name
+        timestamptz created_at
+    }
+
+    KNOWN_PERSON {
+        uuid id PK
+        uuid owner_id FK
+        text known_person_name
+        text image_url
+        timestamptz created_at
+    }
+
+    VISITOR_FACE_EMBEDDINGS {
+        uuid id PK
+        uuid owner_id FK
+        uuid visitor_id FK
+        vector_1024 embedding
+        text model_name
+        text image_url
+        timestamptz created_at
+    }
+
+    INTRUSION_EVENTS {
+        uuid event_id PK
+        uuid user_id FK
+        uuid camera_id FK
+        text tracking_key
+        uuid known_person_id FK
+        text recognition_status
+        numeric_6_5 confidence
+        text image_path
+        timestamptz first_detected_at
+        timestamptz last_detected_at
+        text status
+        timestamptz telegram_photo_sent_at
+        timestamptz telegram_followup_claimed_at
+        timestamptz telegram_followup_sent_at
+        timestamptz created_at
+    }
+
+    TELEGRAM_ALERTS {
+        uuid id PK
+        uuid event_id FK
+        uuid user_id FK
+        bigint telegram_id FK
+        bigint message_id
+        text kind
+        timestamptz sent_at
+    }
+
+    EVENT_REVIEWS {
+        uuid id PK
+        uuid event_id FK
+        uuid user_id FK
+        bigint telegram_id FK
+        text action
+        uuid known_person_id FK
+        text note
+        timestamptz created_at
+    }
+
+    AUTH_USERS ||--o{ TELEGRAM_LINK_CODES : "issues"
+    AUTH_USERS ||--|| TELEGRAM_USERS : "links"
+    AUTH_USERS ||--o{ CAMERAS : "owns"
+    AUTH_USERS ||--o{ KNOWN_PERSON : "owns"
+    AUTH_USERS ||--o{ VISITOR_FACE_EMBEDDINGS : "owns"
+    AUTH_USERS ||--o{ INTRUSION_EVENTS : "owns"
+    AUTH_USERS ||--o{ TELEGRAM_ALERTS : "owns"
+    AUTH_USERS ||--o{ EVENT_REVIEWS : "owns"
+
+    KNOWN_PERSON ||--o{ VISITOR_FACE_EMBEDDINGS : "has"
+    KNOWN_PERSON |o--o{ INTRUSION_EVENTS : "recognized as"
+    KNOWN_PERSON |o--o{ EVENT_REVIEWS : "confirmed as"
+
+    CAMERAS ||--o{ INTRUSION_EVENTS : "captures"
+
+    INTRUSION_EVENTS ||--o{ TELEGRAM_ALERTS : "alerted via"
+    INTRUSION_EVENTS ||--o{ EVENT_REVIEWS : "reviewed in"
+
+    TELEGRAM_USERS ||--o{ TELEGRAM_ALERTS : "receives"
+    TELEGRAM_USERS ||--o{ EVENT_REVIEWS : "acts on"
