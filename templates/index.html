@@ -32,8 +32,12 @@
                 <span class="camera-location">FRONT DOOR · LIVE</span>
                 <span class="camera-datetime" id="camera-timestamp">--</span>
             </div>
-            <div class="camera-wrapper">
+            <div class="camera-wrapper" id="camera-wrapper">
                 <img id="camera-feed" alt="Camera Feed">
+                <div class="camera-offline-overlay" id="camera-offline-overlay">
+                    <div class="camera-offline-title">Doorcam stopped</div>
+                    <div class="camera-offline-hint">Press “Start Doorcam” to resume monitoring</div>
+                </div>
                 <!-- Latency HUD overlay -->
                 <div class="latency-hud">
                     <span class="hud-item" id="detect-latency-hud">DET 0ms</span>
@@ -88,6 +92,7 @@
 
             <!-- Controls -->
             <div class="controls-bar">
+                <button class="btn btn-danger" id="camera-toggle-btn" onclick="toggleCamera()">Stop Doorcam</button>
                 <button class="btn btn-primary" onclick="openRegisterModal()">+ Register Visitor</button>
                 <button class="btn btn-secondary" onclick="testTelegram()">Test Alert</button>
             </div>

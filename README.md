@@ -61,7 +61,11 @@ EYEONCAM/
 ├── tools/                     # 🛠️ Admin & helper scripts
 │   ├── admin_dashboard.py     # Streamlit admin panel
 │   ├── run_admin.ps1          # Start the admin panel on :8501
-│   └── start_all.ps1          # Start camera + admin + tunnel
+│   ├── start_all.ps1          # Start camera + admin + tunnel
+│   └── stop_all.ps1           # Stop whatever is on :5000 / :8501
+│
+├── start_doorcam.bat          # Double-click local launcher (no tunnel)
+├── stop_doorcam.bat           # Double-click to stop local services
 │
 └── models/                    # 🤖 AI models (not in git)
     └── README.md              # Model placement guide
@@ -121,11 +125,32 @@ See [`models/README.md`](models/README.md) for download links and details.
 
 ### 5. Run
 
+The easiest local start is the double-click launcher at the repo root:
+
+```powershell
+.\start_doorcam.bat
+```
+
+It starts the camera dashboard (`:5000`) and the Streamlit admin panel
+(`:8501`) in the background and opens **http://localhost:5000**. Stop
+everything again with:
+
+```powershell
+.\stop_doorcam.bat
+```
+
+You can also run just the camera app directly:
+
 ```bash
 python app.py
 ```
 
 Open **http://localhost:5000** in your browser.
+
+> **Start / Stop Doorcam button** — the dashboard has a button that starts and
+> stops *camera capture* without shutting down the app or losing the database /
+> Telegram connection. The whole process can be stopped with
+> `stop_doorcam.bat`.
 
 ### 6. Register Visitors
 
@@ -189,6 +214,19 @@ See [`CLOUDFLARE.md`](CLOUDFLARE.md) for a two-hostname Cloudflare Tunnel
 ### Recognition Priority (auto-selected)
 1. **ArcFace ONNX** → 512-dim embeddings, cosine similarity
 2. **OpenCV LBPH** → Basic histogram matching fallback
+
+### Recognition safety
+
+- ArcFace matches require cosine similarity **≥ 0.60** (configurable in
+  `models/arcface_metadata.json`, with a hard 0.60 runtime floor). The older
+  `0.45` value is an equal-error benchmark point, not a security threshold.
+- A name is only confirmed after **temporal confirmation**: at least 3 hits in
+  the last 5 frames, 2 of the last 3, and a 5-frame mean score above the
+  threshold. A single lucky frame cannot label a stranger as a known person.
+- A confirmed identity is cleared after 3 unsupported frames, and stranger
+  alerts are delayed ~5 frames so confirmation can settle first.
+- Quality gates reject faces smaller than **80 px** or with Laplacian
+  sharpness below **40.0**.
 
 ### How It Works
 ```

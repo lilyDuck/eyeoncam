@@ -3,7 +3,7 @@
   "timm_name": "resnetv2_50",
   "input_size": 112,
   "output_dim": 1024,
-  "threshold": 0.45,
+  "threshold": 0.6,
   "lfw_acc": 0.8968333333333334,
   "normalization": "RGB, (x/255 - 0.5) / 0.5",
   "flip_augmented": true

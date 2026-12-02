@@ -8,12 +8,15 @@ const socket = io();
 // ── State ────────────────────────────────────
 let detectedVisitors = [];
 let isConnected = false;
+let cameraOnline = true;
 let frameCount = 0;
 let lastFpsTime = Date.now();
 let currentFps = 0;
 
 // ── DOM Elements ─────────────────────────────
 const cameraFeed = document.getElementById('camera-feed');
+const cameraWrapper = document.getElementById('camera-wrapper');
+const cameraToggleBtn = document.getElementById('camera-toggle-btn');
 const visitorList = document.getElementById('visitor-list');
 const timestampEl = document.getElementById('camera-timestamp');
 
@@ -73,10 +76,7 @@ socket.on('detection_result', (data) => {
 
 // Receive system status
 socket.on('system_status', (data) => {
-    if (cameraStatus) {
-        cameraStatus.textContent = data.camera ? 'Online' : 'Offline';
-        cameraStatus.className = 'system-value ' + (data.camera ? 'online' : 'offline');
-    }
+    setCameraOnline(!!data.camera);
     if (detectorType) detectorType.textContent = (data.detector || '--').toUpperCase();
     if (recognizerType) recognizerType.textContent = (data.recognizer || '--').toUpperCase();
     if (dbStatus) {
@@ -178,14 +178,81 @@ function renderVisitorList() {
 
 function updateConnectionStatus() {
     if (connectionDot) {
-        connectionDot.className = 'status-dot ' + (isConnected ? 'online' : 'offline');
+        const healthy = isConnected && cameraOnline;
+        connectionDot.className = 'status-dot ' + (healthy ? 'online' : 'offline');
     }
     if (connectionLabel) {
-        connectionLabel.textContent = isConnected ? 'Doorcam online' : 'Doorcam offline';
+        if (!isConnected) {
+            connectionLabel.textContent = 'Doorcam offline';
+        } else {
+            connectionLabel.textContent = cameraOnline ? 'Doorcam online' : 'Doorcam stopped';
+        }
     }
     if (cameraStatus && !isConnected) {
         cameraStatus.textContent = 'Disconnected';
         cameraStatus.className = 'system-value offline';
+    }
+}
+
+function setCameraOnline(online) {
+    cameraOnline = !!online;
+
+    if (cameraStatus) {
+        cameraStatus.textContent = cameraOnline ? 'Online' : 'Offline';
+        cameraStatus.className = 'system-value ' + (cameraOnline ? 'online' : 'offline');
+    }
+
+    if (cameraToggleBtn) {
+        cameraToggleBtn.textContent = cameraOnline ? 'Stop Doorcam' : 'Start Doorcam';
+        cameraToggleBtn.className = 'btn ' + (cameraOnline ? 'btn-danger' : 'btn-primary');
+    }
+
+    if (cameraWrapper) {
+        cameraWrapper.classList.toggle('camera-offline', !cameraOnline);
+    }
+
+    if (!cameraOnline) {
+        if (cameraFeed) cameraFeed.removeAttribute('src');
+        if (fpsHud) fpsHud.textContent = '0 FPS';
+        if (detectHud) detectHud.textContent = 'DET 0ms';
+        if (recognizeHud) recognizeHud.textContent = 'REC 0ms';
+        if (visitorList) {
+            visitorList.innerHTML = `
+                <div class="no-visitors">
+                    <p>Doorcam stopped<br>Monitoring paused.</p>
+                </div>`;
+        }
+        detectedVisitors = [];
+    } else if (visitorList && detectedVisitors.length === 0) {
+        visitorList.innerHTML = `
+            <div class="no-visitors">
+                <p>No visitors detected<br>Monitoring active...</p>
+            </div>`;
+    }
+
+    updateConnectionStatus();
+}
+
+async function toggleCamera() {
+    if (!cameraToggleBtn) return;
+
+    const action = cameraOnline ? 'stop' : 'start';
+    const originalText = cameraToggleBtn.textContent;
+    cameraToggleBtn.disabled = true;
+    cameraToggleBtn.textContent = action === 'stop' ? 'Stopping…' : 'Starting…';
+
+    try {
+        const response = await fetch(`/api/camera/${action}`, { method: 'POST' });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || `HTTP ${response.status}`);
+        }
+        setCameraOnline(!!data.camera);
+    } catch (error) {
+        alert(`Could not ${action} the doorcam: ${error.message}`);
+        cameraToggleBtn.textContent = originalText;
+    } finally {
+        cameraToggleBtn.disabled = false;
     }
 }
 

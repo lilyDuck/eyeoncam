@@ -3,7 +3,7 @@
 #  EYEONCAM - Smart Surveillance System
 # ============================================
 #  Changes from v1:
-#    ✓ Strict cosine-similarity threshold (0.45)
+#    ✓ Strict cosine-similarity threshold (0.60)
 #    ✓ Margin check: best match must beat second-best by ≥0.08
 #    ✓ Multi-embedding support: averages across all stored embeddings
 #    ✓ Face quality gate: rejects tiny, blurry, or extreme-angle faces
@@ -51,8 +51,8 @@ class FaceRecognizer:
     """
 
     # ── Quality-gate thresholds ───────────────────────
-    MIN_FACE_SIZE   = 40      # px – faces smaller than this are too low-res
-    MIN_SHARPNESS   = 15.0    # Laplacian variance – below this = too blurry
+    MIN_FACE_SIZE   = 80      # px – faces smaller than this are too low-res
+    MIN_SHARPNESS   = 40.0    # Laplacian variance – below this = too blurry
     MAX_YAW_RATIO   = 0.38    # eye-centre offset / face-width  (> ~25° yaw)
 
     def __init__(self, backend="auto"):
@@ -65,10 +65,10 @@ class FaceRecognizer:
 
         # ── Thresholds ────────────────────────────────
         # Cosine similarity must EXCEED this to be considered a match.
-        # 0.45 is strict — only genuinely similar faces pass.
-        # (ArcFace typically gives >0.5 for same person, <0.3 for
-        # different people, with a gray zone 0.3–0.5.)
-        self.similarity_threshold = 0.45
+        # 0.60 is a security-first operating point for this model: the
+        # 0.45 checkpoint threshold is the equal-error point, which is far
+        # too permissive for continuous surveillance.
+        self.similarity_threshold = 0.60
 
         # The best match must beat the runner-up by at least this much,
         # otherwise the result is ambiguous and we return STRANGER.
@@ -150,8 +150,10 @@ class FaceRecognizer:
                     meta = json.load(f)
                 if meta.get('threshold'):
                     loaded = float(meta['threshold'])
-                    # Safety: never weaken past 0.45 from metadata
-                    self.similarity_threshold = max(loaded, 0.45)
+                    # Safety: never weaken past 0.60 from metadata.  If the
+                    # metadata still carries an old benchmark threshold
+                    # (e.g. 0.45), the runtime keeps the safer floor.
+                    self.similarity_threshold = max(loaded, 0.60)
                     logger.info(f"Threshold from metadata: {self.similarity_threshold:.4f}")
             except Exception:
                 pass
@@ -178,7 +180,7 @@ class FaceRecognizer:
         h, w = face_img.shape[:2]
 
         # ── Size check ────────────────────────────────
-        # Faces under ~40 px contain too few pixels for a reliable
+        # Faces under ~80 px contain too few pixels for a reliable
         # 112×112 upscale — the network hallucinates detail.
         if w < self.MIN_FACE_SIZE or h < self.MIN_FACE_SIZE:
             return False, f"face_too_small ({w}x{h} < {self.MIN_FACE_SIZE}px)"

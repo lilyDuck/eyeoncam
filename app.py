@@ -100,12 +100,113 @@ def _ensure_visit_state(tracking_key):
             "event_id": None,
             "known_person_id": None,
             "known_name": None,
+            "known_score": 0.0,
+            "known_misses": 0,
+            "auto_known": False,
+            "manual_known": False,
+            "history": [],
             "status": "open",
             "alert_sent": False,
             "last_alert_ts": 0.0,
         }
         active_visits[tracking_key] = visit
     return visit
+
+
+# ── Temporal confirmation ─────────────────────
+# A single frame is never enough to label someone.  We require the same
+# known name to appear in at least CONFIRM_MIN_HITS of the last
+# CONFIRM_WINDOW recognitions.  A confirmed identity is only cleared after
+# CLEAR_MISSES unsupported frames, so a brief bad frame cannot flip the
+# visit back and forth.
+CONFIRM_WINDOW = 5
+CONFIRM_MIN_HITS = 3
+CLEAR_MISSES = 3
+ALERT_GRACE_FRAMES = 5
+
+
+def _median(values):
+    ordered = sorted(values)
+    return ordered[len(ordered) // 2]
+
+
+def _update_confirmed_identity(visit, raw_name, score, now_ts, threshold):
+    """
+    Update a visit's rolling recognition history and return the currently
+    confirmed identity.
+
+    Args:
+        visit:     mutable visit state for one tracked person
+        raw_name:  per-frame recognizer output ("STRANGER" or a name)
+        score:     per-frame similarity score
+        now_ts:    frame timestamp
+        threshold: current similarity threshold
+
+    Returns:
+        (name or None, confidence)
+    """
+    history = visit.setdefault("history", [])
+    history.append((raw_name, float(score), now_ts))
+    if len(history) > CONFIRM_WINDOW:
+        del history[:-CONFIRM_WINDOW]
+
+    counts = {}
+    scores = {}
+    for name, sc, _ in history:
+        if name == "STRANGER":
+            continue
+        counts[name] = counts.get(name, 0) + 1
+        scores.setdefault(name, []).append(sc)
+
+    candidate = None
+    candidate_score = 0.0
+    if counts:
+        candidate = max(counts, key=lambda n: (counts[n], max(scores[n])))
+        recent_names = [name for name, _, _ in history[-3:]]
+        # The average score across the WHOLE window must also clear the
+        # threshold.  This stops a face that alternates above/below the line
+        # (e.g. 3 lucky frames + 2 clear strangers) from being confirmed.
+        window_mean = sum(sc for _, sc, _ in history) / len(history)
+        # Need enough total evidence AND recent support, so a label is not
+        # kept alive by stale frames after the person has left.
+        if (
+            counts[candidate] < CONFIRM_MIN_HITS
+            or recent_names.count(candidate) < 2
+            or window_mean < threshold
+        ):
+            candidate = None
+        else:
+            candidate_score = _median(scores[candidate])
+
+    previous = visit.get("known_name")
+    if candidate:
+        visit["known_name"] = candidate
+        visit["known_score"] = candidate_score
+        visit["known_misses"] = 0
+        if candidate != previous:
+            # Force the caller to resolve the new person's id.
+            visit["known_person_id"] = None
+            print(
+                f"[VISIT] Confirmed known: {candidate} "
+                f"({counts[candidate]}/{len(history)} frames, "
+                f"median={candidate_score:.3f})"
+            )
+        return candidate, candidate_score
+
+    # No usable candidate on this frame.  Keep the previous identity for a
+    # short grace period, then clear it so a stranger cannot inherit it.
+    if previous:
+        misses = visit.get("known_misses", 0) + 1
+        visit["known_misses"] = misses
+        if misses < CLEAR_MISSES:
+            return previous, float(visit.get("known_score", 0.0))
+        print(f"[VISIT] Cleared known identity: {previous} ({CLEAR_MISSES} unsupported frames)")
+        visit["known_name"] = None
+        visit["known_person_id"] = None
+        visit["known_score"] = 0.0
+        visit["known_misses"] = 0
+
+    return None, 0.0
 
 
 # ── Routes ────────────────────────────────────
@@ -119,33 +220,53 @@ def get_visitors():
     return jsonify(database.get_all_visitors())
 
 
+def _system_status_payload():
+    return {
+        "camera": camera.is_running,
+        "detector": detector.backend,
+        "recognizer": recognizer.backend,
+        "database": database.is_connected,
+        "telegram": telegram.is_enabled,
+    }
+
+
 @app.route("/api/status", methods=["GET"])
 def get_status():
-    return jsonify(
-        {
-            "camera": camera.is_running,
-            "detector": detector.backend,
-            "recognizer": recognizer.backend,
-            "database": database.is_connected,
-            "telegram": telegram.is_enabled,
-        }
-    )
+    return jsonify(_system_status_payload())
+
+
+@app.route("/api/camera/start", methods=["POST"])
+def start_camera():
+    if camera.is_running:
+        return jsonify({"success": True, "camera": True, "message": "Camera already running"})
+    ok = camera.start()
+    socketio.emit("system_status", _system_status_payload())
+    if not ok:
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "camera": bool(camera.is_running),
+                    "error": "Could not open the camera. Check that it is not in use.",
+                }
+            ),
+            500,
+        )
+    return jsonify({"success": True, "camera": True})
+
+
+@app.route("/api/camera/stop", methods=["POST"])
+def stop_camera():
+    camera.stop()
+    socketio.emit("system_status", _system_status_payload())
+    return jsonify({"success": True, "camera": bool(camera.is_running)})
 
 
 # ── Socket.IO Events ─────────────────────────
 @socketio.on("connect")
 def handle_connect():
     print(f"[SERVER] Client connected: {request.sid}")
-    emit(
-        "system_status",
-        {
-            "camera": camera.is_running,
-            "detector": detector.backend,
-            "recognizer": recognizer.backend,
-            "database": database.is_connected,
-            "telegram": telegram.is_enabled,
-        },
-    )
+    emit("system_status", _system_status_payload())
 
 
 @socketio.on("disconnect")
@@ -155,16 +276,7 @@ def handle_disconnect():
 
 @socketio.on("get_status")
 def handle_get_status():
-    emit(
-        "system_status",
-        {
-            "camera": camera.is_running,
-            "detector": detector.backend,
-            "recognizer": recognizer.backend,
-            "database": database.is_connected,
-            "telegram": telegram.is_enabled,
-        },
-    )
+    emit("system_status", _system_status_payload())
 
 
 @socketio.on("capture_snapshot")
@@ -276,7 +388,7 @@ def video_processing_loop():
                 if face_crop is None or face_crop.size == 0:
                     continue
 
-                name, confidence, embedding, rec_ms = recognizer.recognize(
+                raw_name, confidence, embedding, rec_ms = recognizer.recognize(
                     face_crop,
                     database.known_visitors,
                     aligned_112=aligned_112,
@@ -285,20 +397,42 @@ def video_processing_loop():
                 )
                 recognize_ms += rec_ms
 
-                is_stranger = name == "STRANGER"
                 tracking_key = _match_tracking_key(bbox, now_ts)
                 visit = _ensure_visit_state(tracking_key)
                 visit["last_seen_ts"] = now_ts
 
-                # Resolve known person id if matched
-                known_person_id = None
-                if not is_stranger:
-                    matches = database.find_visitors_by_name(name)
-                    if matches:
-                        known_person_id = matches[0]["id"]
-                    visit["known_person_id"] = known_person_id
-                    visit["known_name"] = name
-                    visit["status"] = "known"
+                # Manual confirmations (Telegram "Known person") are final for
+                # this event; don't run automatic temporal voting against them.
+                if visit.get("manual_known") and visit.get("known_name"):
+                    confirmed_name = visit["known_name"]
+                    confirmed_score = float(visit.get("known_score", 0.0))
+                    known_person_id = visit.get("known_person_id")
+                    is_known = True
+                else:
+                    # Temporal confirmation: never label a visit from one frame.
+                    previous_known = visit.get("known_name")
+                    confirmed_name, confirmed_score = _update_confirmed_identity(
+                        visit, raw_name, confidence, now_ts,
+                        recognizer.similarity_threshold,
+                    )
+
+                    known_person_id = None
+                    if confirmed_name:
+                        if (
+                            confirmed_name != previous_known
+                            or visit.get("known_person_id") is None
+                        ):
+                            matches = database.find_visitors_by_name(confirmed_name)
+                            if matches:
+                                visit["known_person_id"] = matches[0]["id"]
+                            else:
+                                print(f"[VISIT] Identity no longer exists: {confirmed_name}")
+                                visit["known_name"] = None
+                                visit["known_person_id"] = None
+                                confirmed_name = None
+                        known_person_id = visit.get("known_person_id")
+
+                    is_known = confirmed_name is not None
 
                 # DB event: one row per visit (tracking_key)
                 event = None
@@ -308,54 +442,105 @@ def video_processing_loop():
                         event = database.get_intrusion_event(visit["event_id"])
 
                     if event is None:
-                        # Create event; store snapshot only for stranger/low-confidence
-                        save_snapshot = is_stranger or (not quality_ok)
+                        # Always start as unknown/open.  Only temporal
+                        # confirmation can upgrade the event to "known", so a
+                        # single false-positive frame cannot label the visit.
+                        save_snapshot = (not is_known) or (not quality_ok)
                         img_bytes = None
                         if save_snapshot:
                             ok, buf = cv2.imencode(".jpg", face_crop)
                             img_bytes = buf.tobytes() if ok else None
                         event = database.create_intrusion_event(
                             tracking_key=tracking_key,
-                            known_person_id=known_person_id,
-                            recognition_status="unknown" if is_stranger else "known",
+                            known_person_id=None,
+                            recognition_status="unknown",
                             confidence=float(confidence),
                             image_bytes=img_bytes,
-                            status="open" if is_stranger else "known",
+                            status="open",
                         )
                     else:
-                        # Update existing visit event
-                        update_status = event.get("status", "open")
-                        update_rec_status = event.get("recognition_status", "unknown")
-                        if not is_stranger and known_person_id:
-                            update_status = "known"
-                            update_rec_status = "known"
-                        elif event.get("status") == "ignored":
-                            update_status = "ignored"
-                            update_rec_status = "ignored"
-                        database.touch_intrusion_event(
-                            event["event_id"],
-                            confidence=float(confidence),
-                            known_person_id=known_person_id if known_person_id else event.get("known_person_id"),
-                            recognition_status=update_rec_status,
-                            status=update_status,
-                        )
+                        if event.get("status") == "ignored":
+                            # Respect a human "Ignore" decision.
+                            database.touch_intrusion_event(
+                                event["event_id"], confidence=float(confidence)
+                            )
+                        elif is_known:
+                            database.touch_intrusion_event(
+                                event["event_id"],
+                                confidence=float(confirmed_score),
+                                known_person_id=known_person_id,
+                                recognition_status="known",
+                                status="known",
+                            )
+                            if not visit.get("manual_known"):
+                                visit["auto_known"] = True
+                        elif event.get("status") == "known" and not visit.get("auto_known"):
+                            # A human confirmed this event earlier; keep it known.
+                            database.touch_intrusion_event(
+                                event["event_id"], confidence=float(confidence)
+                            )
+                        elif event.get("status") == "known":
+                            # Temporal confirmation cleared an automatic match:
+                            # reopen the event instead of keeping a stale label.
+                            database.touch_intrusion_event(
+                                event["event_id"],
+                                confidence=float(confidence),
+                                known_person_id=None,
+                                recognition_status="unknown",
+                                status="open",
+                            )
+                            visit["auto_known"] = False
+                        else:
+                            database.touch_intrusion_event(
+                                event["event_id"], confidence=float(confidence)
+                            )
                         event = database.get_intrusion_event(event["event_id"]) or event
 
                     if event:
                         visit["event_id"] = event.get("event_id")
                         visit["status"] = event.get("status", visit.get("status"))
-                        if event.get("known_person_id"):
-                            visit["known_person_id"] = event.get("known_person_id")
-                            is_stranger = False
-                            if visit.get("known_name") is None:
-                                p = database.get_person(event.get("known_person_id"))
-                                if p:
-                                    name = p.get("name", name)
-                                    visit["known_name"] = name
+                        if (
+                            event.get("status") == "known"
+                            and not visit.get("auto_known")
+                            and event.get("known_person_id")
+                            and not confirmed_name
+                        ):
+                            # Manual confirmation: show the human-selected name.
+                            person = database.get_person(event.get("known_person_id"))
+                            if person:
+                                confirmed_name = person.get("name") or "KNOWN"
+                                confirmed_score = float(confidence)
+                                visit["known_name"] = confirmed_name
+                                visit["known_person_id"] = event.get("known_person_id")
+                                visit["manual_known"] = True
 
-                # Telegram alert for stranger visits (not known/ignored)
-                if is_stranger and telegram.is_enabled and visit.get("status") not in ("known", "ignored"):
-                    should_alert = (not visit.get("alert_sent")) and (now_ts - visit.get("last_alert_ts", 0) > 30)
+                        if visit.get("manual_known") and event.get("status") != "known":
+                            # A human later reopened/ignored this event.
+                            visit["manual_known"] = False
+                            visit["known_name"] = None
+                            visit["known_person_id"] = None
+                            visit["history"] = []
+                            confirmed_name = None
+                            confirmed_score = 0.0
+
+                        if event.get("known_person_id") and not visit.get("known_person_id"):
+                            visit["known_person_id"] = event.get("known_person_id")
+
+                is_known = confirmed_name is not None
+
+                # Telegram alert for stranger visits (not known/ignored).
+                # Wait a few frames so temporal confirmation can settle first.
+                if (
+                    not is_known
+                    and telegram.is_enabled
+                    and visit.get("status") not in ("known", "ignored")
+                ):
+                    enough_frames = len(visit.get("history", [])) >= ALERT_GRACE_FRAMES
+                    should_alert = (
+                        enough_frames
+                        and not visit.get("alert_sent")
+                        and (now_ts - visit.get("last_alert_ts", 0) > 30)
+                    )
                     if should_alert:
                         alert_result = telegram.send_stranger_alert(frame, bbox, event_id=visit.get("event_id"), tracking_key=tracking_key)
                         if alert_result:
@@ -384,11 +569,15 @@ def video_processing_loop():
                                 message_id=alert_result.get("message_id") if isinstance(alert_result, dict) else None,
                             )
 
+                display_name = confirmed_name or "STRANGER"
+                display_confidence = float(confirmed_score if confirmed_name else confidence)
                 visitor_results.append(
                     {
-                        "name": name,
-                        "confidence": float(confidence),
-                        "is_stranger": bool(is_stranger and visit.get("status") not in ("known", "ignored")),
+                        "name": display_name,
+                        "confidence": display_confidence,
+                        "is_stranger": bool(
+                            not is_known and visit.get("status") not in ("known", "ignored")
+                        ),
                         "bbox": bbox,
                     }
                 )

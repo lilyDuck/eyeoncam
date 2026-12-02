@@ -16,6 +16,7 @@
 
 param(
     [switch]$NoTunnel,
+    [switch]$NoBrowser,
     [string]$TunnelName = "eyeoncam"
 )
 
@@ -75,32 +76,61 @@ if (Test-Path $streamlit) {
 }
 
 if (-not $NoTunnel) {
-    if (Get-Command cloudflared -ErrorAction SilentlyContinue) {
+    $cloudflared = $null
+    $cmd = Get-Command cloudflared -ErrorAction SilentlyContinue
+    if ($cmd) {
+        $cloudflared = $cmd.Source
+    } else {
+        $localCloudflared = Join-Path $Root "tools\bin\cloudflared.exe"
+        if (Test-Path $localCloudflared) {
+            $cloudflared = $localCloudflared
+        }
+    }
+
+    if ($cloudflared) {
         Write-Host "Cloudflare tunnel ($TunnelName)"
-        Start-Hidden -File "cloudflared" -Arguments @(
+        Start-Hidden -File $cloudflared -Arguments @(
             "tunnel", "run", $TunnelName
         ) -LogName "tunnel" | Out-Null
     } else {
-        Write-Warning "cloudflared not installed; skipping the tunnel. See CLOUDFLARE.md."
+        Write-Warning "cloudflared not found (PATH and tools\bin). See CLOUDFLARE.md."
     }
 }
 
-Start-Sleep -Seconds 8
+function Wait-Http {
+    param([string]$Url, [int]$TimeoutSec = 60)
+
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    while ((Get-Date) -lt $deadline) {
+        try {
+            return Invoke-WebRequest $Url -UseBasicParsing -TimeoutSec 5
+        } catch {
+            Start-Sleep -Seconds 2
+        }
+    }
+    return $null
+}
 
 Write-Host ""
 Write-Host "Health check:" -ForegroundColor Cyan
-try {
-    $status = (Invoke-WebRequest http://localhost:5000/api/status -UseBasicParsing -TimeoutSec 10).Content
-    Write-Host "  camera : $status"
-} catch {
-    Write-Warning "  camera : $($_.Exception.Message)"
+$status = Wait-Http -Url "http://localhost:5000/api/status" -TimeoutSec 60
+if ($status) {
+    Write-Host "  camera : $($status.Content)"
+} else {
+    Write-Warning "  camera : not responding yet (see logs below)"
 }
-try {
-    $code = (Invoke-WebRequest http://127.0.0.1:8501 -UseBasicParsing -TimeoutSec 15).StatusCode
-    Write-Host "  admin  : HTTP $code"
-} catch {
-    Write-Warning "  admin  : $($_.Exception.Message)"
+
+$admin = Wait-Http -Url "http://127.0.0.1:8501" -TimeoutSec 60
+if ($admin) {
+    Write-Host "  admin  : HTTP $($admin.StatusCode)"
+} else {
+    Write-Warning "  admin  : not responding yet (see logs below)"
 }
 
 Write-Host ""
 Write-Host "Logs: $logDir" -ForegroundColor Cyan
+
+if (-not $NoBrowser) {
+    Write-Host "Opening http://localhost:5000 ..." -ForegroundColor Cyan
+    Start-Process "http://localhost:5000"
+}
