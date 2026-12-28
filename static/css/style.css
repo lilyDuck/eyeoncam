@@ -30,7 +30,9 @@
 
     --ink: #1a1825;
     --paper: #ffffff;
-    --surface: #faf8ff;
+    --sky: #c4e8ff;
+    --sky-light: #e8f6ff;
+    --surface: #f6fbff;
     --camera-bg: #120c24;
 
     --text-primary: #1a1825;
@@ -60,9 +62,12 @@ html, body {
 
 body {
     font-family: var(--font);
-    background-color: var(--paper);
-    background-image: radial-gradient(circle, rgba(123, 63, 228, 0.06) 1px, transparent 1px);
-    background-size: 20px 20px;
+    background-color: var(--sky);
+    background-image:
+        radial-gradient(circle, rgba(255, 255, 255, 0.35) 1px, transparent 1px),
+        linear-gradient(180deg, #aee0ff 0%, var(--sky) 45%, var(--sky-light) 100%);
+    background-size: 20px 20px, 100% 100%;
+    background-attachment: fixed;
     color: var(--text-primary);
     min-height: 100vh;
     overflow-x: hidden;
@@ -73,7 +78,8 @@ body {
 
 /* ── Header ───────────────────────────────── */
 .header {
-    background: var(--paper);
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(6px);
     border-bottom: 1px solid var(--line);
     padding: 16px 28px;
     display: flex;
@@ -242,7 +248,8 @@ body {
 
 /* ── Right: Detection Panel ───────────────── */
 .detection-panel {
-    background: var(--surface);
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(6px);
     border-left: 1px solid var(--line);
     display: flex;
     flex-direction: column;
