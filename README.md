@@ -256,8 +256,10 @@ Camera Frame
 5. Start a chat with your new bot (send `/start`)
 6. Test from the dashboard with the `📡 TEST` button
 
-The bot starts automatically with `python app.py` and only answers the
-chat ID set in `TELEGRAM_CHAT_ID` — messages from other chats are ignored.
+The bot starts automatically with `python app.py`. The chat ID set in
+`TELEGRAM_CHAT_ID` is the admin. Other Telegram users can also use the bot:
+they get `/help`, `/list`, `/add` and `/cancel`. The admin also gets the
+stranger alerts and can use `/delete`, `/rename` and the alert buttons.
 
 ### Bot Commands
 

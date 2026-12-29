@@ -30,7 +30,10 @@ HELP_TEXT = (
     "/help                  show this message\n"
     "\n"
     "Stranger alerts include buttons: Known person / Ignore / Still a stranger.\n"
-    "Tap Known person, then reply with the person's name to enroll them."
+    "Tap Known person, then reply with the person's name to enroll them.\n"
+    "\n"
+    "Anyone can use /help, /list, /add and /cancel.\n"
+    "The admin can also use /delete, /rename and the alert buttons."
 )
 
 
@@ -269,8 +272,9 @@ class TelegramBot:
             return
 
         chat_id = message.get("chat", {}).get("id")
-        if str(chat_id) != self.allowed_chat_id:
+        if chat_id is None:
             return
+        is_admin = str(chat_id) == self.allowed_chat_id
 
         # ensure telegram user row exists for this owner
         try:
@@ -293,7 +297,7 @@ class TelegramBot:
             return
 
         if text.startswith("/"):
-            self._handle_command(chat_id, text)
+            self._handle_command(chat_id, text, is_admin=is_admin)
             return
 
         pending = self._pending.get(str(chat_id))
@@ -340,7 +344,7 @@ class TelegramBot:
         telegram_id = int(from_user.get("id") or 0)
 
         if action == "known":
-            self._pending[str(chat_id)] = {"action": "name_alert", "event_id": event_id}
+            self._pending[str(chat_id)] = {"action": "name_alert", "event_id": event_id, "telegram_id": telegram_id}
             self.database.record_event_review(event_id, telegram_id, "add_person", note="telegram_confirm_known_prompt")
             self._answer_callback(cq_id, "Reply with the person's name.")
             self._reply(chat_id, f"Who is this person for event {event_id[:8]}?\nReply with their name (or /cancel).")
@@ -417,11 +421,12 @@ class TelegramBot:
             action = "registered"
 
         self.database.mark_event_known(event_id, person_id, recognition_status="known")
-        try:
-            telegram_user = self.database.get_telegram_user()
-            telegram_id = int(telegram_user["telegram_id"]) if telegram_user and telegram_user.get("telegram_id") else int(self.allowed_chat_id)
-        except Exception:
-            telegram_id = int(self.allowed_chat_id)
+        telegram_id = pending.get("telegram_id")
+        if not telegram_id:
+            try:
+                telegram_id = int(self.allowed_chat_id)
+            except Exception:
+                telegram_id = 0
         self.database.record_event_review(event_id, telegram_id, "known_person", known_person_id=person_id, note=f"name={name}")
 
         self._pending.pop(str(chat_id), None)
@@ -451,11 +456,15 @@ class TelegramBot:
         return embedding, None
 
     # ── Commands ────────────────────────────────────────────
-    def _handle_command(self, chat_id, text):
+    def _handle_command(self, chat_id, text, is_admin=True):
         parts = text.split()
         command = parts[0].split("@")[0].lower()
         args = text[len(parts[0]):].strip()
         key = str(chat_id)
+
+        if command in ("/delete", "/confirm", "/rename") and not is_admin:
+            self._reply(chat_id, "Only the admin can use this command.")
+            return
 
         if command in ("/start", "/help"):
             self._reply(chat_id, HELP_TEXT)
