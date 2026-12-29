@@ -3,6 +3,7 @@
 #  EYEONCAM - Smart Surveillance System
 # ============================================
 
+import json
 import os
 import sys
 import threading
@@ -33,7 +34,8 @@ HELP_TEXT = (
     "Tap Known person, then reply with the person's name to enroll them.\n"
     "\n"
     "Anyone can use /help, /list, /add and /cancel.\n"
-    "The admin can also use /delete, /rename and the alert buttons."
+    "/delete and /rename work only on faces that you added.\n"
+    "The admin can manage every face and use the alert buttons."
 )
 
 
@@ -57,6 +59,10 @@ class TelegramBot:
         self._pending_alerts = {}  # event_id -> alert context
         self._session = requests.Session()
         self._lock = threading.Lock()
+        self._owner_file = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "..", "data", "telegram_visitor_owners.json"
+        )
+        self._owner_lock = threading.Lock()
 
     # ── Lifecycle ───────────────────────────────────────────
     def start(self):
@@ -420,6 +426,9 @@ class TelegramBot:
             person_id = result.get("id")
             action = "registered"
 
+        if action == "registered" and person_id:
+            self._set_visitor_owner(person_id, chat_id)
+
         self.database.mark_event_known(event_id, person_id, recognition_status="known")
         telegram_id = pending.get("telegram_id")
         if not telegram_id:
@@ -462,10 +471,6 @@ class TelegramBot:
         args = text[len(parts[0]):].strip()
         key = str(chat_id)
 
-        if command in ("/delete", "/confirm", "/rename") and not is_admin:
-            self._reply(chat_id, "Only the admin can use this command.")
-            return
-
         if command in ("/start", "/help"):
             self._reply(chat_id, HELP_TEXT)
         elif command == "/list":
@@ -484,6 +489,9 @@ class TelegramBot:
             if not matches:
                 self._reply(chat_id, f"No registered face named '{args}'.")
                 return
+            if not all(self._can_manage_visitor(m["id"], chat_id, is_admin) for m in matches):
+                self._reply(chat_id, "You can only delete faces that you added.")
+                return
             self._pending[key] = {"action": "delete", "name": args}
             self._reply(chat_id, f"Delete '{args}' ({len(matches)} record(s))?\nReply /confirm to delete, or /cancel to keep it.")
         elif command == "/confirm":
@@ -491,7 +499,7 @@ class TelegramBot:
             if not pending or pending.get("action") != "delete":
                 self._reply(chat_id, "Nothing to confirm. Use /delete <name> first.")
                 return
-            _, message = self.delete_face(pending["name"])
+            _, message = self.delete_face(pending["name"], requester_chat_id=chat_id)
             self._reply(chat_id, message)
         elif command == "/cancel":
             if self._pending.pop(key, None):
@@ -506,7 +514,7 @@ class TelegramBot:
             if not old_name or not new_name:
                 self._reply(chat_id, "Both the old and the new name are required.")
                 return
-            _, message = self.rename_face(old_name, new_name)
+            _, message = self.rename_face(old_name, new_name, requester_chat_id=chat_id)
             self._reply(chat_id, message)
         else:
             self._reply(chat_id, f"Unknown command '{command}'.\n\n{HELP_TEXT}")
@@ -532,7 +540,7 @@ class TelegramBot:
         if not image_bytes:
             self._reply(chat_id, "Could not download the photo from Telegram. Try again.")
             return
-        _, message_text = self.register_face(name, image_bytes)
+        _, message_text = self.register_face(name, image_bytes, owner_chat_id=chat_id)
         self._reply(chat_id, message_text)
 
     def _format_visitor_list(self):
@@ -560,8 +568,52 @@ class TelegramBot:
         except Exception as e:
             print(f"[TELEGRAM BOT] ⚠ on_change callback failed: {e}")
 
+    # ── Visitor ownership (who added which face) ────────────
+    def _load_owner_map(self):
+        try:
+            with open(self._owner_file, "r", encoding="utf-8") as handle:
+                data = json.load(handle)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _save_owner_map(self, owners):
+        try:
+            os.makedirs(os.path.dirname(self._owner_file), exist_ok=True)
+            tmp_path = self._owner_file + ".tmp"
+            with open(tmp_path, "w", encoding="utf-8") as handle:
+                json.dump(owners, handle, indent=2)
+            os.replace(tmp_path, self._owner_file)
+        except Exception as e:
+            print(f"[TELEGRAM BOT] ⚠ Could not save visitor owners: {e}")
+
+    def _set_visitor_owner(self, person_id, chat_id):
+        if not person_id or chat_id is None:
+            return
+        with self._owner_lock:
+            owners = self._load_owner_map()
+            owners[str(person_id)] = str(chat_id)
+            self._save_owner_map(owners)
+
+    def _clear_visitor_owners(self, person_ids):
+        with self._owner_lock:
+            owners = self._load_owner_map()
+            changed = False
+            for person_id in person_ids:
+                if owners.pop(str(person_id), None) is not None:
+                    changed = True
+            if changed:
+                self._save_owner_map(owners)
+
+    def _can_manage_visitor(self, person_id, chat_id, is_admin):
+        if is_admin or chat_id is None:
+            return True
+        with self._owner_lock:
+            owners = self._load_owner_map()
+        return owners.get(str(person_id)) == str(chat_id)
+
     # ── Core actions (also used by web/admin) ───────────────
-    def register_face(self, name, image_bytes):
+    def register_face(self, name, image_bytes, owner_chat_id=None):
         name = (name or "").strip()
         if not name:
             return False, "Name is required."
@@ -595,40 +647,60 @@ class TelegramBot:
         encoded, img_buffer = cv2.imencode(".jpg", face_crop)
         img_bytes = img_buffer.tobytes() if encoded else None
 
+        person_id = None
         if self.database.is_connected:
             result = self.database.add_visitor(name, embedding, img_bytes)
             if not result:
                 return False, "Database save failed. Check the server log."
+            person_id = result.get("id")
         else:
+            person_id = len(self.database.known_visitors) + 1
             self.database.known_visitors.append(
-                {"id": len(self.database.known_visitors) + 1, "name": name, "embedding": embedding, "image_url": "", "created_at": ""}
+                {"id": person_id, "name": name, "embedding": embedding, "image_url": "", "created_at": ""}
             )
+
+        if owner_chat_id is not None:
+            self._set_visitor_owner(person_id, owner_chat_id)
 
         self._notify_change()
         return True, f"Registered '{name}'.\nThe face is now recognised on the camera."
 
-    def delete_face(self, name):
+    def _resolve_requester(self, requester_chat_id):
+        if requester_chat_id is None:
+            return None, True
+        requester = str(requester_chat_id)
+        return requester, requester == self.allowed_chat_id
+
+    def delete_face(self, name, requester_chat_id=None):
         name = (name or "").strip()
         if not name:
             return False, "Name is required."
+        requester, is_admin = self._resolve_requester(requester_chat_id)
         matches = self.database.find_visitors_by_name(name)
         if not matches:
             return False, f"No registered face named '{name}'."
+        if not all(self._can_manage_visitor(m["id"], requester, is_admin) for m in matches):
+            return False, "You can only delete faces that you added."
         ok, count = self.database.delete_visitor_by_name(name)
         if not ok:
             return False, f"Could not delete '{name}'. Check the server log."
+        self._clear_visitor_owners([m["id"] for m in matches])
         self._notify_change()
         return True, f"Deleted '{name}' ({count} record(s)) and its stored photo."
 
-    def rename_face(self, old_name, new_name):
+    def rename_face(self, old_name, new_name, requester_chat_id=None):
         old_name = (old_name or "").strip()
         new_name = (new_name or "").strip()
         if not old_name or not new_name:
             return False, "Both the old and the new name are required."
         if old_name.casefold() == new_name.casefold():
             return False, "The new name is the same as the old name."
-        if not self.database.find_visitors_by_name(old_name):
+        requester, is_admin = self._resolve_requester(requester_chat_id)
+        matches = self.database.find_visitors_by_name(old_name)
+        if not matches:
             return False, f"No registered face named '{old_name}'."
+        if not all(self._can_manage_visitor(m["id"], requester, is_admin) for m in matches):
+            return False, "You can only rename faces that you added."
         if self.database.find_visitors_by_name(new_name):
             return False, f"'{new_name}' is already registered. Choose another name."
         ok, count = self.database.rename_visitor(old_name, new_name)

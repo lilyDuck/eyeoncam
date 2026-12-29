@@ -33,6 +33,9 @@ config/telegram_config.py
 Thumbs.db
 desktop.ini
 
+# Runtime data
+data/telegram_visitor_owners.json
+
 # Model files (too large for git)
 models/*.onnx
 models/*.pt

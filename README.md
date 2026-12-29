@@ -258,8 +258,10 @@ Camera Frame
 
 The bot starts automatically with `python app.py`. The chat ID set in
 `TELEGRAM_CHAT_ID` is the admin. Other Telegram users can also use the bot:
-they get `/help`, `/list`, `/add` and `/cancel`. The admin also gets the
-stranger alerts and can use `/delete`, `/rename` and the alert buttons.
+they get `/help`, `/list`, `/add`, `/cancel`, and they can `/delete` or
+`/rename` the faces they added. The bot stores who added each face in
+`data/telegram_visitor_owners.json`. The admin can manage every face and
+gets the stranger alerts and alert buttons.
 
 ### Bot Commands
 
